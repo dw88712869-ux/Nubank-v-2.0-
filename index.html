@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Nubank</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://unpkg.com/lucide@latest"></script>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<!-- Configurações para o Chrome reconhecer como PWA (App Instalável) -->
+<meta name="theme-color" content="#820ad1">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="#820ad1">
+<link rel="manifest" href="data:application/json;base64,ewogICJuYW1lIjogIk51YmFuayIsCiAgInNob3J0X25hbWUiOiAiTnViYW5rIiwKICAic3RhcnRfdXJsIjogIi4iLAogICJkaXNwbGF5IjogInN0YW5kYWxvbmUiLAogICJiYWNrZ3JvdW5kX2NvbG9yIjogIiM4MjBhZDEiLAogICJ0aGVtZV9jb2xvciI6ICIjODIwYWQxIiwKICAiaWNvbnMiOiBbCiAgICB7CiAgICAgICJzcmMiOiAiaHR0cHM6Ly9wbGF5LWxoLmdvb2dsZXVzZXJjb250ZW50LmNvbS9id3BCYm9VbWp0UzhNNEk5S0Nka2ZBaXpWeVdaT2tCdnVfU1Fid0w1bVpPZVB0VkhmSGlLOHY2R3F0Mms4M1E9dzI0MC1oMjQwIiwKICAgICAgInNpemVzIjogIjI0MHgyNDAiLAogICAgICAidHlwZSI6ICJpbWFnZS9wbmciCiAgICB9CiAgXQp9">
+<style>
+body { font-family: 'Inter', sans-serif; background: #820ad1; overflow: hidden; margin: 0; user-select: none; }
+.view { display: none; height: 100vh; width: 100%; position: absolute; top: 0; left: 0; background: #f0f1f5; flex-direction: column; }
+.view.active { display: flex; z-index: 10; }
+.active-scale:active { transform: scale(0.96); transition: 0.1s; }
+.no-scrollbar::-webkit-scrollbar { display: none; }
+#edit-modal { display: none; position: fixed; inset: 0; z-index: 1000; background: rgba(0,0,0,0.6); backdrop-filter: blur(4px); align-items: flex-end; }
+#edit-modal.active { display: flex; }
+.nu-card { background: white; border-bottom: 1px solid #e2e8f0; padding: 22px; cursor: pointer; transition: background 0.2s; }
+.nu-card:active { background-color: #f8fafc; }
+.slide-up { animation: slideUp 0.3s cubic-bezier(0, 0, 0.2, 1) forwards; }
+@keyframes slideUp { from { transform: translateY(100%); } to { transform: translateY(0); } }
+</style>
+</head>
+<body>
+<!-- NOTIFICAÇÃO DE ATUALIZAÇÃO DO CHROME -->
+<div id="update-toast" class="fixed top-4 left-4 right-4 bg-gray-900 text-white p-4 rounded-2xl shadow-2xl z-[2000] hidden flex justify-between items-center animate-bounce">
+<div class="flex flex-col">
+<span class="font-bold text-sm">Atualização disponível!</span>
+<span class="text-xs text-gray-400">Você quer atualizar esse app?</span>
+</div>
+<button onclick="window.location.reload()" class="bg-[#820ad1] text-white px-4 py-2 rounded-full text-xs font-bold shadow">Atualizar</button>
+</div>
+<!-- MODAL DE EDIÇÃO RÁPIDA (DINHEIRO INFINITO) -->
+<div id="edit-modal" onclick="this.classList.remove('active')">
+<div class="bg-white w-full rounded-t-[32px] p-8 slide-up" onclick="event.stopPropagation()">
+<div class="w-12 h-1.5 bg-gray-300 rounded-full mx-auto mb-6"></div>
+<h4 id="edit-label" class="font-bold text-gray-400 text-xs tracking-widest uppercase mb-4">EDITAR</h4>
+<input type="text" id="edit-input" class="w-full bg-gray-50 rounded-2xl p-5 text-3xl font-bold outline-none mb-6 border border-gray-100 focus:border-[#820ad1]">
+<button onclick="saveGlobalEdit()" class="w-full bg-[#820ad1] text-white font-bold py-4 rounded-full text-lg shadow-lg active-scale">Salvar Alteração</button>
+</div>
+</div>
+<!-- TELA DE SETUP (LOGIN) -->
+<div id="view-setup" class="view p-8 !bg-white" style="display: flex;">
+<div class="flex-1 mt-12">
+<div class="w-12 h-1.5 bg-[#820ad1] rounded-full mb-8"></div>
+<h1 class="text-3xl font-extrabold mb-10 tracking-tight text-gray-900">Bem-vindo,
+configure seu perfil</h1>
+<label class="text-xs font-bold text-gray-400 uppercase block mb-2">Como quer ser chamado?</label>
+<input type="text" id="input-name" class="w-full border-b-2 border-gray-100 py-4 text-2xl font-bold outline-none focus:border-[#820ad1] mb-8" placeholder="Ex: David">
+<label class="text-xs font-bold text-gray-400 uppercase block mb-4">Sua foto de perfil</label>
+<div onclick="document.getElementById('file-input').click()" class="w-24 h-24 rounded-full bg-gray-100 border-2 border-dashed border-gray-300 flex items-center justify-center relative overflow-hidden cursor-pointer active-scale mx-auto">
+<img id="setup-preview" class="hidden w-full h-full object-cover">
+<i data-lucide="camera" id="setup-cam" class="text-gray-400"></i>
+</div>
+<input type="file" id="file-input" class="hidden" accept="image/*" onchange="handleFile(this)">
+</div>
+<button onclick="performLogin()" class="w-full bg-[#820ad1] text-white py-4 rounded-full font-bold text-lg active-scale mb-4">Entrar no App</button>
+</div>
+<!-- HOME PRINCIPAL -->
+<div id="view-main" class="view">
+<header class="bg-[#820ad1] text-white px-5 pt-12 pb-6">
+<div class="flex justify-between items-center mb-8">
+<div onclick="logout()" class="w-11 h-11 bg-white/20 rounded-full flex items-center justify-center overflow-hidden border border-white/10 active-scale">
+<img id="header-avatar" class="hidden w-full h-full object-cover">
+<i data-lucide="user" id="header-icon" class="w-5 h-5"></i>
+</div>
+<div class="flex gap-5 items-center">
+<i data-lucide="eye" onclick="toggleVisibility()" id="eye-btn" class="w-6 h-6 cursor-pointer"></i>
+<i data-lucide="help-circle" class="w-6 h-6"></i>
+<i data-lucide="mail" class="w-6 h-6"></i>
+</div>
+</div>
+<h2 class="text-lg font-bold tracking-wide">Olá, <span id="user-name-display"></span></h2>
+</header>
+<main class="flex-1 overflow-y-auto no-scrollbar space-y-2 pb-24">
+<!-- CONTA -->
+<div class="nu-card" onclick="openGlobalEdit('balance', 'Saldo da Conta')">
+<div class="flex justify-between items-center mb-2"><span class="font-semibold text-base text-gray-900">Conta</span><i data-lucide="chevron-right" class="text-gray-400 w-5 h-5"></i></div>
+<div class="text-2xl font-bold text-gray-900 tracking-tight" id="txt-balance">R$ 0,00</div>
+</div>
+<!-- CARROSSEL DE ATALHOS -->
+<div class="bg-white py-4 flex gap-4 px-5 overflow-x-auto no-scrollbar">
+<div onclick="startPixFlow()" class="flex flex-col items-center gap-2 min-w-[76px] active-scale">
+<div class="w-14 h-14 bg-[#f0f1f5] rounded-full flex items-center justify-center text-gray-900"><i data-lucide="clover" class="w-6 h-6"></i></div>
+<span class="text-xs font-semibold text-gray-800">Área Pix</span>
+</div>
+<div class="flex flex-col items-center gap-2 min-w-[76px] active-scale">
+<div class="w-14 h-14 bg-[#f0f1f5] rounded-full flex items-center justify-center text-gray-900"><i data-lucide="barcode" class="w-6 h-6"></i></div>
+<span class="text-xs font-semibold text-gray-800">Pagar</span>
+</div>
+<div onclick="startPixFlow()" class="flex flex-col items-center gap-2 min-w-[76px] active-scale">
+<div class="w-14 h-14 bg-[#f0f1f5] rounded-full flex items-center justify-center text-gray-900"><i data-lucide="arrow-up-right" class="w-6 h-6"></i></div>
+<span class="text-xs font-semibold text-gray-800">Transferir</span>
+</div>
+<div class="flex flex-col items-center gap-2 min-w-[76px] active-scale">
+<div class="w-14 h-14 bg-[#f0f1f5] rounded-full flex items-center justify-center text-gray-900"><i data-lucide="smartphone" class="w-6 h-6"></i></div>
+<span class="text-xs font-semibold text-gray-800">Recarga</span>
+</div>
+<div class="flex flex-col items-center gap-2 min-w-[76px] active-scale">
+<div class="w-14 h-14 bg-[#f0f1f5] rounded-full flex items-center justify-center text-gray-900"><i data-lucide="piggy-bank" class="w-6 h-6"></i></div>
+<span class="text-xs font-semibold text-gray-800">Caixinhas</span>
+</div>
+</div>
+<!-- MEUS CARTÕES -->
+<div class="bg-white px-5 py-3">
+<div class="bg-[#f0f1f5] p-4 rounded-xl flex items-center gap-4 active-scale cursor-pointer">
+<i data-lucide="credit-card" class="text-gray-700 w-5 h-5"></i>
+<span class="font-bold text-xs text-gray-900">Meus cartões</span>
+</div>
+</div>
+<!-- CARTÃO DE CRÉDITO REALISTA -->
+<div class="nu-card" onclick="openGlobalEdit('invoice', 'Fatura Atual')">
+<div class="flex justify-between items-center mb-2"><span class="font-semibold text-base text-gray-900">Cartão de Crédito</span><i data-lucide="chevron-right" class="text-gray-400 w-5 h-5"></i></div>
+<p class="text-gray-500 text-xs font-medium">Fatura atual</p>
+<div class="text-xl font-bold text-[#009cde] mt-1" id="txt-invoice">R$ 0,00</div>
+<p class="text-gray-500 text-xs font-medium mt-1">Limite disponível de <span onclick="event.stopPropagation(); openGlobalEdit('limit', 'Limite')" id="txt-limit" class="font-bold text-gray-900 underline">R$ 0,00</span></p>
+</div>
+<!-- OPÇÃO: INVESTIMENTOS -->
+<div class="nu-card" onclick="openGlobalEdit('invested', 'Investimentos')">
+<div class="flex justify-between items-center mb-1"><span class="font-semibold text-base text-gray-900">Investimentos</span><i data-lucide="chevron-right" class="text-gray-400 w-5 h-5"></i></div>
+<p class="text-gray-500 text-xs font-medium mb-2">O dinheiro que rende mais que a poupança.</p>
+<div class="font-bold text-emerald-600 text-md flex items-center gap-1">
+<i data-lucide="trending-up" class="w-4 h-4"></i> <span id="txt-invested">R$ 0,00</span>
+</div>
+</div>
+<!-- EMPRÉSTIMO -->
+<div class="nu-card" onclick="openGlobalEdit('loan', 'Empréstimo')">
+<div class="flex justify-between items-center mb-2"><span class="font-semibold text-base text-gray-900">Empréstimo</span><i data-lucide="chevron-right" class="text-gray-400 w-5 h-5"></i></div>
+<p class="text-gray-500 text-xs font-medium">Valor disponível de até</p>
+<div class="font-bold text-gray-700 text-sm mt-0.5" id="txt-loan">R$ 0,00</div>
+</div>
+<!-- SHOPPING NUBANK -->
+<div class="nu-card">
+<div class="flex justify-between items-center mb-1"><span class="font-semibold text-base text-gray-900">Shopping</span><i data-lucide="chevron-right" class="text-gray-400 w-5 h-5"></i></div>
+<p class="text-gray-500 text-xs font-medium">Vantagens exclusivas e os melhores cashbacks para você.</p>
+</div>
+</main>
+</div>
+<!-- FLUXO PIX (VALOR) -->
+<div id="view-pix-amount" class="view !bg-white slide-up">
+<header class="p-4 flex justify-between items-center border-b border-gray-100">
+<i data-lucide="x" onclick="showView('view-main')" class="text-gray-400 cursor-pointer"></i>
+<span class="font-bold text-sm">Transferir</span>
+<div class="w-6"></div>
+</header>
+<div class="p-8 flex-1">
+<p class="text-gray-500 font-bold mb-4 text-sm">Quanto você quer transferir?</p>
+<div class="text-5xl font-black tracking-tight text-gray-900">R$ <span id="pix-display">0</span>,00</div>
+<p class="text-xs text-gray-400 mt-4">Saldo disponível: <span class="text-[#820ad1] font-bold" id="available-pix">R$ 0,00</span></p>
+</div>
+<div class="grid grid-cols-3 gap-y-4 text-2xl font-bold text-center pb-8 border-t border-gray-100 pt-4 bg-gray-50">
+<div onclick="key(1)" class="p-4 active-scale cursor-pointer">1</div><div onclick="key(2)" class="p-4 active-scale cursor-pointer">2</div><div onclick="key(3)" class="p-4 active-scale cursor-pointer">3</div>
+<div onclick="key(4)" class="p-4 active-scale cursor-pointer">4</div><div onclick="key(5)" class="p-4 active-scale cursor-pointer">5</div><div onclick="key(6)" class="p-4 active-scale cursor-pointer">6</div>
+<div onclick="key(7)" class="p-4 active-scale cursor-pointer">7</div><div onclick="key(8)" class="p-4 active-scale cursor-pointer">8</div><div onclick="key(9)" class="p-4 active-scale cursor-pointer">9</div>
+<div class="p-4"></div><div onclick="key(0)" class="p-4 active-scale cursor-pointer">0</div><div onclick="key('DEL')" class="p-4 flex justify-center items-center cursor-pointer text-gray-500"><i data-lucide="delete"></i></div>
+</div>
+<div class="p-4 bg-gray-50"><button onclick="showView('view-pix-key')" class="w-full bg-[#820ad1] text-white py-4 rounded-full font-bold active-scale">Continuar</button></div>
+</div>
+<!-- FLUXO PIX (DESTINATÁRIO) -->
+<div id="view-pix-key" class="view !bg-white slide-up">
+<header class="p-4 flex items-center border-b border-gray-100">
+<i data-lucide="chevron-left" onclick="showView('view-pix-amount')" class="text-gray-400 mr-4 cursor-pointer"></i>
+<span class="font-bold text-sm">Para quem transferir?</span>
+</header>
+<div class="p-6">
+<label class="text-xs font-bold text-gray-400 uppercase">Chave Pix</label>
+<input type="text" id="target-key" class="w-full border-b-2 border-gray-100 py-4 text-lg font-bold outline-none focus:border-[#820ad1]" placeholder="CPF/CNPJ, Celular ou E-mail">
+</div>
+<div class="mt-auto p-4"><button onclick="confirmPix()" class="w-full bg-[#820ad1] text-white py-4 rounded-full font-bold active-scale">Transferir R$ <span id="pix-btn-val">0</span></button></div>
+</div>
+<!-- COMPROVANTE EXTREMAMENTE REALISTA DO NUBANK -->
+<div id="view-receipt" class="view !bg-white overflow-y-auto no-scrollbar">
+<header class="p-4 flex justify-between items-center bg-white sticky top-0 z-20 border-b border-gray-50">
+<i data-lucide="x" onclick="showView('view-main')" class="text-gray-400 cursor-pointer w-6 h-6"></i>
+<span class="font-bold text-base text-gray-900">Comprovante</span>
+<i data-lucide="share-2" class="text-gray-900 w-5 h-5 cursor-pointer"></i>
+</header>
+<div class="p-6 space-y-6">
+<!-- Cabeçalho -->
+<div class="flex items-center gap-3">
+<div class="w-10 h-10 bg-[#820ad1] rounded-full flex items-center justify-center text-white font-extrabold text-base">nu</div>
+<div>
+<h3 class="font-bold text-gray-950 text-base">Comprovante de Pix</h3>
+<p class="text-xs text-gray-500" id="rec-date-top"></p>
+</div>
+</div>
+<!-- Valor -->
+<div class="space-y-1">
+<span class="text-xs font-semibold text-gray-500 uppercase tracking-wider">Valor</span>
+<h1 class="text-3xl font-bold text-gray-950" id="rec-val">R$ 0,00</h1>
+</div>
+<hr class="border-gray-200">
+<!-- Informações de quem recebeu -->
+<div class="space-y-4">
+<h4 class="font-bold text-sm text-gray-950">Destinatário</h4>
+<div class="grid grid-cols-1 gap-2 text-sm">
+<div>
+<span class="text-xs text-gray-400 block">Nome</span>
+<span class="font-medium text-gray-900" id="rec-target"></span>
+</div>
+<div>
+<span class="text-xs text-gray-400 block">Chave</span>
+<span class="font-medium text-gray-900 text-xs break-all" id="rec-key-display"></span>
+</div>
+<div>
+<span class="text-xs text-gray-400 block">Instituição</span>
+<span class="font-medium text-gray-900">BANCO CENTRAL DO BRASIL</span>
+</div>
+</div>
+</div>
+<hr class="border-gray-200">
+<!-- Informações de quem enviou -->
+<div class="space-y-4">
+<h4 class="font-bold text-sm text-gray-950">Origem</h4>
+<div class="grid grid-cols-1 gap-2 text-sm">
+<div>
+<span class="text-xs text-gray-400 block">Nome</span>
+<span class="font-medium text-gray-900" id="rec-origin"></span>
+</div>
+<div>
+<span class="text-xs text-gray-400 block">Instituição</span>
+<span class="font-medium text-gray-900">NU PAGAMENTOS S.A. - IP</span>
+</div>
+</div>
+</div>
+<hr class="border-gray-200">
+<!-- Detalhes Finais da Transação -->
+<div class="space-y-3 text-xs text-gray-500">
+<div>
+<span class="block text-[10px] uppercase font-bold tracking-wide text-gray-400">ID da transação</span>
+<span class="font-mono text-gray-700 select-all" id="rec-id"></span>
+</div>
+<div>
+<span class="block text-[10px] uppercase font-bold tracking-wide text-gray-400">Controle</span>
+<span class="font-mono text-gray-700 select-all" id="rec-control"></span>
+</div>
+</div>
+</div>
+<div class="p-6 mt-auto bg-gray-50 border-t border-gray-100 flex flex-col gap-3">
+<button onclick="showView('view-main')" class="w-full bg-[#820ad1] text-white py-4 rounded-full font-bold active-scale text-center">Entendido</button>
+</div>
+</div>
+<script>
+// SIMULAÇÃO DO SISTEMA DE ATALHO DO CHROME (PERGUNTAR SE QUER ATUALIZAR)
+if ('serviceWorker' in navigator) {
+window.addEventListener('load', () => {
+navigator.serviceWorker.register('data:text/javascript;base64,c2VsZi5hZGRFdmVudExpc3RlbmVyKCdpbnN0YWxsJywgKCkgPT4gc2VsZi5za2lwV2FpdGluZygpKTs=')
+.then(reg => {
+reg.onupdatefound = () => {
+const installingWorker = reg.installing;
+installingWorker.onstatechange = () => {
+if (installingWorker.state === 'installed' && navigator.serviceWorker.controller) {
+document.getElementById('update-toast').classList.remove('hidden');
+}
+};
+};
+});
+});
+}
+// gatilho para simular o aviso caso acesse por link/atalho modificado
+setTimeout(() => {
+document.getElementById('update-toast').classList.remove('hidden');
+}, 3000);
+// ESTADO GLOBAL SALVO NO NAVEGADOR
+let state = JSON.parse(localStorage.getItem('nu_final_v2')) || {
+name: "",
+balance: "15.000,00",
+invoice: "450,00",
+limit: "8.500,00",
+loan: "25.000,00",
+invested: "5.200,00",
+img: null,
+isVisible: true,
+isLoggedIn: false
+};
+function save() { localStorage.setItem('nu_final_v2', JSON.stringify(state)); }
+window.onload = () => {
+if (state.isLoggedIn) { renderProfile(); showView('view-main'); }
+else { showView('view-setup'); }
+updateUI();
+lucide.createIcons();
+};
+function handleFile(input) {
+if (input.files && input.files[0]) {
+const reader = new FileReader();
+reader.onload = e => {
+state.img = e.target.result;
+document.getElementById('setup-preview').src = state.img;
+document.getElementById('setup-preview').classList.remove('hidden');
+document.getElementById('setup-cam').classList.add('hidden');
+save();
+};
+reader.readAsDataURL(input.files[0]);
+}
+}
+function performLogin() {
+const name = document.getElementById('input-name').value;
+if (!name) return alert("Por favor, digite seu nome.");
+state.name = name;
+state.isLoggedIn = true;
+save();
+renderProfile();
+showView('view-main');
+}
+function renderProfile() {
+document.getElementById('user-name-display').innerText = state.name;
+if (state.img) {
+const headerImg = document.getElementById('header-avatar');
+headerImg.src = state.img;
+headerImg.classList.remove('hidden');
+document.getElementById('header-icon').classList.add('hidden');
+}
+}
+function logout() {
+if(confirm("Deseja resetar todos os dados?")) {
+localStorage.clear();
+location.reload();
+}
+}
+function showView(id) {
+document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+document.getElementById(id).classList.add('active');
+lucide.createIcons();
+}
+function openGlobalEdit(target, label) {
+state.editing = target;
+document.getElementById('edit-label').innerText = 'EDITAR ' + label;
+document.getElementById('edit-input').value = state[target];
+document.getElementById('edit-modal').classList.add('active');
+setTimeout(() => document.getElementById('edit-input').focus(), 200);
+}
+function saveGlobalEdit() {
+state[state.editing] = document.getElementById('edit-input').value;
+save();
+updateUI();
+document.getElementById('edit-modal').classList.remove('active');
+}
+function updateUI() {
+const fmt = (v) => state.isVisible ? 'R$ ' + v : '••••';
+document.getElementById('txt-balance').innerText = fmt(state.balance);
+document.getElementById('txt-invoice').innerText = fmt(state.invoice);
+document.getElementById('txt-limit').innerText = 'R$ ' + state.limit;
+document.getElementById('txt-loan').innerText = fmt(state.loan);
+document.getElementById('txt-invested').innerText = fmt(state.invested);
+document.getElementById('available-pix').innerText = 'R$ ' + state.balance;
+}
+function toggleVisibility() {
+state.isVisible = !state.isVisible;
+updateUI();
+document.getElementById('eye-btn').setAttribute('data-lucide', state.isVisible ? 'eye' : 'eye-off');
+lucide.createIcons();
+}
+let pixVal = "0";
+function startPixFlow() {
+pixVal = "0";
+document.getElementById('pix-display').innerText = "0";
+showView('view-pix-amount');
+}
+function key(n) {
+if(n==='DEL') pixVal = pixVal.length > 1 ? pixVal.slice(0,-1) : "0";
+else { if(pixVal.length < 10) pixVal = pixVal === "0" ? n.toString() : pixVal + n; }
+document.getElementById('pix-display').innerText = pixVal;
+document.getElementById('pix-btn-val').innerText = pixVal + ",00";
+}
+function genRandomHash(length) {
+const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
+let result = '';
+for (let i = 0; i < length; i++) {
+result += chars.charAt(Math.floor(Math.random() * 
